@@ -74,23 +74,20 @@ export function useCameraAnalysis(): UseCameraAnalysisResult {
     if (!video || video.readyState < 2) return;
     const now = performance.now();
 
-    let signals: FrameSignals | null = null;
+    let faceSignals: FrameSignals | null = null;
     try {
       const faceResult: FaceLandmarkerResult = faceRef.current!.detectForVideo(video, now);
-      signals = extractFaceSignals(faceResult, prevSignalsRef.current ?? undefined);
+      faceSignals = extractFaceSignals(faceResult, prevSignalsRef.current ?? undefined);
     } catch {
-      return; // model not ready for this frame
+      faceSignals = null; // model not ready for this frame
     }
-    if (signals) {
-      try {
-        const poseResult: PoseLandmarkerResult = poseRef.current!.detectForVideo(video, now);
-        signals = applyPoseSignals(poseResult, signals);
-      } catch {
-        // face-only frames are still useful
-      }
-    }
-    if (!signals) {
-      signals = { ...emptySignals(), faceFound: false, poseFound: false };
+
+    let signals = faceSignals ?? { ...emptySignals(), faceFound: false, poseFound: false };
+    try {
+      const poseResult: PoseLandmarkerResult = poseRef.current!.detectForVideo(video, now);
+      signals = applyPoseSignals(poseResult, signals) ?? signals;
+    } catch {
+      // face-only frames are still useful
     }
 
     prevSignalsRef.current = signals;

@@ -74,6 +74,8 @@ export default function InterviewRoom({
   const transcriptEndRef = useRef<HTMLDivElement>(null);
 
   const camera = useCameraAnalysis();
+  const liveEyeContact =
+    camera.phase === 'running' ? Math.round(camera.liveEyeContact / 5) * 5 : 0;
 
   const mode: VoiceMode = voice.mode;
 
@@ -107,8 +109,19 @@ export default function InterviewRoom({
     camera.stop();
   };
 
-  // Stop the camera when leaving the room (unmount).
-  useEffect(() => () => camera.stop(), [camera]);
+  // Stop the camera when leaving the room (unmount). Dep on the stable
+  // callback, not the hook object, so re-renders don't tear down the stream.
+  const stopCamera = camera.stop;
+  useEffect(() => () => stopCamera(), [stopCamera]);
+
+  // Ask for consent once per room entry when the setting is already on.
+  const consentAskedRef = useRef(false);
+  useEffect(() => {
+    if (cameraAnalysis && !consentAskedRef.current) {
+      consentAskedRef.current = true;
+      setCameraPrompt(true);
+    }
+  }, [cameraAnalysis]);
 
   // Expose the signal collector to App for final scoring.
   useEffect(() => {
@@ -255,10 +268,10 @@ export default function InterviewRoom({
         </div>
 
         {cameraAnalysis && (
-          <div className="relative z-10 absolute right-3 top-3 flex flex-col items-end gap-2">
+          <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
             <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300">
               <Eye className="h-3.5 w-3.5 text-primary-600 dark:text-primary-400" />
-              <span>{camera.phase === 'running' ? `${camera.liveEyeContact}% eye contact` : 'Starting camera…'}</span>
+              <span>{camera.phase === 'running' ? `${liveEyeContact}% eye contact` : 'Starting camera…'}</span>
               <button
                 onClick={() => setSelfView((v) => !v)}
                 className="rounded-md p-0.5 text-slate-400 transition hover:text-slate-600 dark:hover:text-slate-300"
